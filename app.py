@@ -679,11 +679,12 @@ def facturar_sesion(sesion_id):
         cliente_nombre = request.form.get("cliente_nombre", "")
         cliente_documento = request.form.get("cliente_documento", "")
         notas = request.form.get("notas", "")
-        
+        cerrar_sesion = request.form.get("cerrar_sesion", "si")
+
         # NUEVOS CAMPOS
         estado_pago = request.form.get("estado_pago", "pagada")
         fecha_vencimiento_str = request.form.get("fecha_vencimiento")
-        
+
         # Desglose de pago para método mixto
         desglose_pago = None
         if metodo_pago == "mixto":
@@ -692,75 +693,93 @@ def facturar_sesion(sesion_id):
                 "tarjeta": request.form.get("tarjeta", 0, type=float),
                 "transferencia": request.form.get("transferencia", 0, type=float)
             }
-        
+
         # Calcular totales (usar agregación en DB para eficiencia)
         subtotal = db.session.query(db.func.coalesce(db.func.sum(Pedido.cantidad * Pedido.precio_unitario), 0)).filter(Pedido.sesion_id == sesion.id).scalar() or 0
         iva = 0  # Sin IVA
         total = subtotal + propina
 
-        # Generar número consecutivo
-        ultima_factura = Factura.query.order_by(Factura.id.desc()).first()
-        if ultima_factura:
-            ultimo_num = int(ultima_factura.numero_consecutivo.split('-')[1])
-            nuevo_num = ultimo_num + 1
-        else:
-            nuevo_num = 1
-        
-        numero_consecutivo = f"FACT-{nuevo_num:06d}"
-        
         # Convertir fecha de vencimiento
         fecha_vencimiento = None
         if fecha_vencimiento_str and estado_pago == 'pendiente':
             fecha_vencimiento = datetime.strptime(fecha_vencimiento_str, '%Y-%m-%d').date()
-        
+
         # Fecha de pago real
         fecha_pago_real = ahora() if estado_pago == 'pagada' else None
-        
+
         # Saldo pendiente
         saldo_pendiente = total if estado_pago == 'pendiente' else 0
-        
-        # Crear factura (sin sesion_id porque es domicilio)
+
         turno_activo = get_turno_activo()
-        factura = Factura(
-            numero_consecutivo=numero_consecutivo,
-            sesion_id=sesion.id,  # ✅ ESTA SÍ es una sesión
-            subtotal=subtotal,
-            iva=iva,
-            propina=propina,
-            total=total,
-            metodo_pago=metodo_pago,  # ✅ viene del formulario
-            cliente_nombre=cliente_nombre,  # ✅ viene del formulario
-            cliente_documento=cliente_documento,
-            notas=notas,
-            turno_id=turno_activo.id if turno_activo else None,
-        )
-        # Actualizar sesión
+
+        # Buscar si ya existe una factura para esta sesión
+        factura_existente = Factura.query.filter_by(sesion_id=sesion.id).order_by(Factura.id.desc()).first()
+
+        if factura_existente:
+            # Actualizar factura existente con los nuevos totales
+            factura_existente.subtotal = subtotal
+            factura_existente.iva = iva
+            factura_existente.propina = propina
+            factura_existente.total = total
+            factura_existente.metodo_pago = metodo_pago
+            factura_existente.cliente_nombre = cliente_nombre
+            factura_existente.cliente_documento = cliente_documento
+            factura_existente.notas = notas
+            factura_existente.estado_pago = estado_pago
+            factura_existente.fecha_vencimiento = fecha_vencimiento
+            factura_existente.fecha_pago_real = fecha_pago_real
+            factura = factura_existente
+        else:
+            # Generar número consecutivo para nueva factura
+            ultima_factura = Factura.query.order_by(Factura.id.desc()).first()
+            if ultima_factura:
+                ultimo_num = int(ultima_factura.numero_consecutivo.split('-')[1])
+                nuevo_num = ultimo_num + 1
+            else:
+                nuevo_num = 1
+            numero_consecutivo = f"FACT-{nuevo_num:06d}"
+
+            factura = Factura(
+                numero_consecutivo=numero_consecutivo,
+                sesion_id=sesion.id,
+                subtotal=subtotal,
+                iva=iva,
+                propina=propina,
+                total=total,
+                metodo_pago=metodo_pago,
+                cliente_nombre=cliente_nombre,
+                cliente_documento=cliente_documento,
+                notas=notas,
+                turno_id=turno_activo.id if turno_activo else None,
+            )
+            db.session.add(factura)
+
         sesion.total = total
-        sesion.activa = False
-        sesion.fecha_fin = ahora()
-        
-        # Marcar todos los pedidos como pagados (actualización en bloque)
-        db.session.query(Pedido).filter(Pedido.sesion_id == sesion.id).update({"pagado": True, "estado": "entregado"}, synchronize_session=False)
-        
-        db.session.add(factura)
+
+        if cerrar_sesion == 'si':
+            sesion.activa = False
+            sesion.fecha_fin = ahora()
+            # Marcar todos los pedidos como pagados
+            db.session.query(Pedido).filter(Pedido.sesion_id == sesion.id).update({"pagado": True, "estado": "entregado"}, synchronize_session=False)
+
         db.session.commit()
-        
-        flash(f'Factura {numero_consecutivo} generada exitosamente', 'success')
+
+        flash(f'Factura {factura.numero_consecutivo} generada exitosamente', 'success')
         return redirect(url_for('ver_factura', factura_id=factura.id))
     
     # GET: Calcular totales para mostrar en el formulario (usar agregación en DB)
     subtotal = db.session.query(db.func.coalesce(db.func.sum(Pedido.cantidad * Pedido.precio_unitario), 0)).filter(Pedido.sesion_id == sesion.id).scalar() or 0
     iva = 0  # Sin IVA
-    
-    # ============================================
-    # SOLUCIÓN: PASAR datetime AL TEMPLATE
-    # ============================================
-    return render_template("facturar_sesion.html", 
-                         sesion=sesion, 
+
+    factura_existente = Factura.query.filter_by(sesion_id=sesion.id).order_by(Factura.id.desc()).first()
+
+    return render_template("facturar_sesion.html",
+                         sesion=sesion,
                          config=config,
                          subtotal=subtotal,
                          iva=iva,
-                         datetime=datetime)  # ← ESTA LÍNEA ES CLAVE
+                         factura_existente=factura_existente,
+                         datetime=datetime)
 
 # =================================================================
 # REEMPLAZAR LA RUTA ver_factura EN app.py (línea ~620)
