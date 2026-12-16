@@ -189,6 +189,7 @@ class Factura(db.Model):
     subtotal = db.Column(db.Float, default=0)
     iva = db.Column(db.Float, default=0)
     propina = db.Column(db.Float, default=0)
+    servicio = db.Column(db.Float, default=0)
     total = db.Column(db.Float, default=0)
     metodo_pago = db.Column(db.String(50), default='efectivo')
     desglose_pago = db.Column(db.Text)
@@ -680,7 +681,7 @@ def facturar_sesion(sesion_id):
         cliente_documento = request.form.get("cliente_documento", "")
         notas = request.form.get("notas", "")
         cerrar_sesion = request.form.get("cerrar_sesion", "si")
-        servicio = request.form.get("servicio", 0, type=float)
+        servicio_pct = request.form.get("servicio", 0, type=float)
 
         # NUEVOS CAMPOS
         estado_pago = request.form.get("estado_pago", "pagada")
@@ -698,6 +699,7 @@ def facturar_sesion(sesion_id):
         # Calcular totales (usar agregación en DB para eficiencia)
         subtotal = db.session.query(db.func.coalesce(db.func.sum(Pedido.cantidad * Pedido.precio_unitario), 0)).filter(Pedido.sesion_id == sesion.id).scalar() or 0
         iva = 0  # Sin IVA
+        servicio = round(subtotal * 0.05) if servicio_pct > 0 else servicio_pct
         total = subtotal + propina + servicio
 
         # Convertir fecha de vencimiento
@@ -721,6 +723,7 @@ def facturar_sesion(sesion_id):
             factura_existente.subtotal = subtotal
             factura_existente.iva = iva
             factura_existente.propina = propina
+            factura_existente.servicio = servicio
             factura_existente.total = total
             factura_existente.metodo_pago = metodo_pago
             factura_existente.cliente_nombre = cliente_nombre
@@ -746,6 +749,7 @@ def facturar_sesion(sesion_id):
                 subtotal=subtotal,
                 iva=iva,
                 propina=propina,
+                servicio=servicio,
                 total=total,
                 metodo_pago=metodo_pago,
                 cliente_nombre=cliente_nombre,
@@ -923,6 +927,9 @@ def ver_turno(turno_id):
     facturas = Factura.query.filter_by(turno_id=turno_id).order_by(Factura.fecha_emision).all()
 
     total_facturado = sum(f.total for f in facturas)
+    total_servicio = sum((f.servicio or 0) for f in facturas)
+    total_propina = sum((f.propina or 0) for f in facturas)
+    total_consumo = sum(f.subtotal for f in facturas)
 
     # Desglose por método de pago
     por_metodo = {}
@@ -934,6 +941,9 @@ def ver_turno(turno_id):
                            turno=turno,
                            facturas=facturas,
                            total_facturado=total_facturado,
+                           total_servicio=total_servicio,
+                           total_propina=total_propina,
+                           total_consumo=total_consumo,
                            por_metodo=por_metodo)
 
 
