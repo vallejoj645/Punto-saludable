@@ -406,6 +406,10 @@
                 <span>Subtotal:</span>
                 <span>${{ '{:,.0f}'.format(subtotal) }}</span>
             </div>
+            <div class="total-row" id="servicio-display" style="display:none;">
+                <span>Servicio (5%):</span>
+                <span id="servicio-valor">$0</span>
+            </div>
             <div class="total-row" id="propina-display" style="display:none;">
                 <span>Propina:</span>
                 <span id="propina-valor">$0</span>
@@ -491,6 +495,24 @@
                         💡 La propina se sumará al total de la factura
                     </div>
                 </div>
+
+                <!-- Servicio voluntario 5% -->
+                <div class="form-group">
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+                        <input type="checkbox" id="chk-servicio" onchange="toggleServicio()" style="width:20px;height:20px;cursor:pointer;">
+                        <span>🛎️ Servicio voluntario (5%)</span>
+                    </label>
+                    <input type="hidden" name="servicio" id="servicio-hidden" value="0">
+                    <div id="servicio-detalle" style="display:none;margin-top:10px;padding:12px;background:#fff8e1;border:1px solid #f9a825;border-radius:6px;">
+                        <div style="display:flex;justify-content:space-between;font-size:15px;">
+                            <span>5% sobre <span id="servicio-base-txt">$0</span></span>
+                            <strong id="servicio-valor-txt" style="color:#e65100;">+$0</strong>
+                        </div>
+                    </div>
+                    <div class="info-help" style="margin-top:8px;">
+                        💡 El servicio es voluntario y se suma al total
+                    </div>
+                </div>
             </div>
 
             <!-- Estado de Pago -->
@@ -567,6 +589,20 @@
     <script>
         const subtotalBase = {{ subtotal }};
 
+        function servicioActual() {
+            return parseFloat(document.getElementById('servicio-hidden').value) || 0;
+        }
+
+        function toggleServicio() {
+            const checked = document.getElementById('chk-servicio').checked;
+            const monto = checked ? Math.round(subtotalBase * 0.05) : 0;
+            document.getElementById('servicio-hidden').value = monto;
+            document.getElementById('servicio-detalle').style.display = checked ? 'block' : 'none';
+            document.getElementById('servicio-base-txt').textContent = '$' + subtotalBase.toLocaleString('es-CO', {maximumFractionDigits:0});
+            document.getElementById('servicio-valor-txt').textContent = '+$' + monto.toLocaleString('es-CO', {maximumFractionDigits:0});
+            calcularTotal();
+        }
+
         function elegirAccion(cerrar) {
             document.getElementById('cerrar_sesion').value = cerrar;
             document.getElementById('paso-eleccion').style.display = 'none';
@@ -596,22 +632,21 @@
 
         function totalActual() {
             const propina = parseFloat(document.getElementById('propina').value) || 0;
-            return subtotalBase + propina;
+            const servicio = servicioActual();
+            return subtotalBase + propina + servicio;
         }
 
-        // Calcular total con propina
         function calcularTotal() {
             const propina = parseFloat(document.getElementById('propina').value) || 0;
-            const total = subtotalBase + propina;
+            const servicio = servicioActual();
+            const total = subtotalBase + propina + servicio;
 
             document.getElementById('total-final').textContent = '$' + total.toLocaleString('es-CO', {maximumFractionDigits: 0});
             document.getElementById('propina-valor').textContent = '$' + propina.toLocaleString('es-CO', {maximumFractionDigits: 0});
+            document.getElementById('servicio-valor').textContent = '$' + servicio.toLocaleString('es-CO', {maximumFractionDigits: 0});
 
-            if (propina > 0) {
-                document.getElementById('propina-display').style.display = 'flex';
-            } else {
-                document.getElementById('propina-display').style.display = 'none';
-            }
+            document.getElementById('propina-display').style.display = propina > 0 ? 'flex' : 'none';
+            document.getElementById('servicio-display').style.display = servicio > 0 ? 'flex' : 'none';
 
             calcularCambio();
         }
@@ -701,9 +736,10 @@
                 const tarjeta = parseFloat(document.querySelector('input[name="tarjeta"]').value) || 0;
                 const transferencia = parseFloat(document.querySelector('input[name="transferencia"]').value) || 0;
                 const propina = parseFloat(document.getElementById('propina').value) || 0;
-                
+                const servicio = servicioActual();
+
                 const totalPago = efectivo + tarjeta + transferencia;
-                const totalFactura = subtotalBase + propina;
+                const totalFactura = subtotalBase + propina + servicio;
                 
                 if (Math.abs(totalPago - totalFactura) > 0.01) {
                     e.preventDefault();
