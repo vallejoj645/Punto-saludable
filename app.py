@@ -680,6 +680,7 @@ def facturar_sesion(sesion_id):
         cliente_documento = request.form.get("cliente_documento", "")
         notas = request.form.get("notas", "")
         cerrar_sesion = request.form.get("cerrar_sesion", "si")
+        servicio = request.form.get("servicio", 0, type=float)
 
         # NUEVOS CAMPOS
         estado_pago = request.form.get("estado_pago", "pagada")
@@ -697,7 +698,7 @@ def facturar_sesion(sesion_id):
         # Calcular totales (usar agregación en DB para eficiencia)
         subtotal = db.session.query(db.func.coalesce(db.func.sum(Pedido.cantidad * Pedido.precio_unitario), 0)).filter(Pedido.sesion_id == sesion.id).scalar() or 0
         iva = 0  # Sin IVA
-        total = subtotal + propina
+        total = subtotal + propina + servicio
 
         # Convertir fecha de vencimiento
         fecha_vencimiento = None
