@@ -277,7 +277,18 @@
     <hr class="sep">
 
     <!-- TOTALES -->
+    {% set servicio_calc = factura.total - factura.subtotal - (factura.propina or 0) - (factura.iva or 0) %}
     <table>
+        <tr class="subtotal-row">
+            <td>Subtotal:</td>
+            <td style="text-align:right;">${{ "{:,.0f}".format(factura.subtotal) }}</td>
+        </tr>
+        {% if servicio_calc > 0.5 %}
+        <tr class="subtotal-row">
+            <td>Servicio (5%):</td>
+            <td style="text-align:right;">${{ "{:,.0f}".format(servicio_calc) }}</td>
+        </tr>
+        {% endif %}
         {% if factura.propina and factura.propina > 0 %}
         <tr class="subtotal-row">
             <td>Propina:</td>
