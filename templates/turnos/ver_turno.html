@@ -81,7 +81,7 @@
 
     <!-- Tarjetas de Resumen -->
     <div class="row mb-4">
-        <div class="col-md-4">
+        <div class="col-md-3">
             <div class="card border-primary text-center h-100">
                 <div class="card-body">
                     <div class="display-4 text-primary mb-2">{{ facturas|length }}</div>
@@ -89,19 +89,28 @@
                 </div>
             </div>
         </div>
-        <div class="col-md-4">
-            <div class="card border-success text-center h-100">
+        <div class="col-md-3">
+            <div class="card border-secondary text-center h-100">
                 <div class="card-body">
-                    <div class="display-5 text-success mb-2 fw-bold">${{ "{:,.0f}".format(total_facturado) }}</div>
-                    <p class="card-text text-muted mb-0">Total Facturado</p>
+                    <div class="display-6 text-secondary mb-2 fw-bold">${{ "{:,.0f}".format(total_consumo) }}</div>
+                    <p class="card-text text-muted mb-0">Consumo (sin servicio)</p>
                 </div>
             </div>
         </div>
-        <div class="col-md-4">
-            <div class="card border-info text-center h-100">
+        <div class="col-md-3">
+            <div class="card border-warning text-center h-100">
                 <div class="card-body">
-                    <div class="display-4 text-info mb-2">{{ por_metodo|length }}</div>
-                    <p class="card-text text-muted mb-0">Métodos de Pago</p>
+                    <div class="display-6 text-warning mb-2 fw-bold">${{ "{:,.0f}".format(total_servicio) }}</div>
+                    <p class="card-text text-muted mb-0">🛎️ Servicio Voluntario (5%)</p>
+                    <small class="text-muted">{{ facturas | selectattr('servicio') | selectattr('servicio', 'gt', 0) | list | length }} facturas con servicio</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-success text-center h-100">
+                <div class="card-body">
+                    <div class="display-6 text-success mb-2 fw-bold">${{ "{:,.0f}".format(total_facturado) }}</div>
+                    <p class="card-text text-muted mb-0">Total Facturado</p>
                 </div>
             </div>
         </div>
@@ -160,8 +169,10 @@
                             <th>Hora</th>
                             <th>Cliente</th>
                             <th>Tipo</th>
-                            <th>Método de Pago</th>
+                            <th>Método</th>
                             <th>Estado</th>
+                            <th class="text-end">Consumo</th>
+                            <th class="text-end">Servicio</th>
                             <th class="text-end">Total</th>
                             <th></th>
                         </tr>
@@ -169,15 +180,9 @@
                     <tbody>
                         {% for factura in facturas %}
                         <tr>
-                            <td>
-                                <strong>{{ factura.numero_consecutivo }}</strong>
-                            </td>
-                            <td>
-                                <small>{{ factura.fecha_emision.strftime('%d/%m %I:%M %p') }}</small>
-                            </td>
-                            <td>
-                                {{ factura.cliente_nombre or '—' }}
-                            </td>
+                            <td><strong>{{ factura.numero_consecutivo }}</strong></td>
+                            <td><small>{{ factura.fecha_emision.strftime('%d/%m %I:%M %p') }}</small></td>
+                            <td>{{ factura.cliente_nombre or '—' }}</td>
                             <td>
                                 {% if factura.sesion %}
                                 <span class="badge bg-primary"><i class="fas fa-table me-1"></i>{{ factura.sesion.mesa.display_name }}</span>
@@ -187,9 +192,7 @@
                                 <span class="badge bg-secondary"><i class="fas fa-file-alt me-1"></i>Manual</span>
                                 {% endif %}
                             </td>
-                            <td>
-                                <span class="text-uppercase">{{ factura.metodo_pago or 'efectivo' }}</span>
-                            </td>
+                            <td><span class="text-uppercase">{{ factura.metodo_pago or 'efectivo' }}</span></td>
                             <td>
                                 {% if factura.estado_pago == 'pagada' %}
                                 <span class="badge bg-success">Pagada</span>
@@ -199,9 +202,15 @@
                                 <span class="badge bg-danger">Vencida</span>
                                 {% endif %}
                             </td>
+                            <td class="text-end">${{ "{:,.0f}".format(factura.subtotal) }}</td>
                             <td class="text-end">
-                                <strong>${{ "{:,.0f}".format(factura.total) }}</strong>
+                                {% if factura.servicio and factura.servicio > 0 %}
+                                <span class="text-warning fw-bold">${{ "{:,.0f}".format(factura.servicio) }}</span>
+                                {% else %}
+                                <span class="text-muted">—</span>
+                                {% endif %}
                             </td>
+                            <td class="text-end"><strong>${{ "{:,.0f}".format(factura.total) }}</strong></td>
                             <td>
                                 <a href="{{ url_for('ver_factura', factura_id=factura.id) }}" class="btn btn-sm btn-outline-primary">
                                     <i class="fas fa-eye"></i>
@@ -213,6 +222,8 @@
                     <tfoot class="table-dark">
                         <tr>
                             <td colspan="6"><strong>TOTAL DEL TURNO</strong></td>
+                            <td class="text-end"><strong>${{ "{:,.0f}".format(total_consumo) }}</strong></td>
+                            <td class="text-end"><strong class="text-warning">${{ "{:,.0f}".format(total_servicio) }}</strong></td>
                             <td class="text-end"><strong>${{ "{:,.0f}".format(total_facturado) }}</strong></td>
                             <td></td>
                         </tr>
