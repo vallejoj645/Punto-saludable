@@ -786,8 +786,11 @@
         </div>
 
         {% if sesion_activa and pedidos %}
+        {% set factura_sesion = sesion_activa.facturas | selectattr('sesion_id', 'equalto', sesion_activa.id) | first %}
         <div style="margin-top: 20px; padding: 20px; background: #e8f5e9; border-radius: 8px; border: 2px solid #27ae60;">
-            <h3 style="color: #27ae60; margin-bottom: 15px;">Cerrar y Facturar</h3>
+            <h3 style="color: #27ae60; margin-bottom: 15px;">
+                {% if factura_sesion %}Actualizar / Cerrar Factura{% else %}Facturar{% endif %}
+            </h3>
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
                 <div>
                     <p style="font-size: 18px; font-weight: bold; color: #2c3e50;">
@@ -796,17 +799,27 @@
                     <p style="font-size: 14px; color: #7f8c8d; margin-top: 5px;">
                         {{ pedidos|length }} productos
                     </p>
+                    {% if factura_sesion %}
+                    <p style="font-size: 13px; color: #3498db; margin-top: 5px;">
+                        📄 Factura <strong>{{ factura_sesion.numero_consecutivo }}</strong> ya generada
+                        — <a href="{{ url_for('ver_factura', factura_id=factura_sesion.id) }}" style="color:#3498db;">ver factura</a>
+                    </p>
+                    {% endif %}
                 </div>
-                <div style="display: flex; gap: 10px;">
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                     <a href="{{ url_for('facturar_sesion', sesion_id=sesion_activa.id) }}"
                        class="btn btn-success"
                        style="padding: 12px 30px; background: #27ae60; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;">
-                        Facturar Sesion
+                        {% if factura_sesion %}Actualizar Factura{% else %}Facturar Sesión{% endif %}
                     </a>
                 </div>
             </div>
             <p style="margin-top: 10px; font-size: 12px; color: #7f8c8d;">
-                Al facturar, se cerrara la sesion y se liberara la mesa
+                {% if factura_sesion %}
+                    La sesión sigue abierta. Puedes actualizar la factura o cerrar la sesión.
+                {% else %}
+                    Se te preguntará si deseas cerrar la sesión o generar solo la factura.
+                {% endif %}
             </p>
         </div>
         {% endif %}

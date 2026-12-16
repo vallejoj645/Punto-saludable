@@ -310,13 +310,48 @@
     <div class="container">
         <h1>💳 Facturar Sesión</h1>
         <p class="subtitle">{{ sesion.mesa.display_name }} - Sesión iniciada: {{ sesion.fecha_inicio.strftime('%d/%m/%Y %H:%M') }}</p>
-        
+
         {% if not sesion.pedidos %}
         <div class="alert alert-warning">
             ⚠️ Esta sesión no tiene pedidos asociados
         </div>
         {% endif %}
-        
+
+        {% if factura_existente %}
+        <div class="alert" style="background:#fff3cd;border:1px solid #ffc107;color:#856404;">
+            📄 Ya existe una factura <strong>{{ factura_existente.numero_consecutivo }}</strong> para esta sesión.
+            Al generar nuevamente se <strong>actualizará</strong> con los pedidos más recientes.
+            <a href="{{ url_for('ver_factura', factura_id=factura_existente.id) }}" style="color:#856404;font-weight:bold;">Ver factura actual →</a>
+        </div>
+        {% endif %}
+
+        <!-- PASO 1: Elección de acción -->
+        <div id="paso-eleccion" style="margin-bottom:30px;">
+            <div style="background:#f8f9fa;border-radius:10px;padding:25px;border:2px solid #dee2e6;">
+                <h2 style="margin-bottom:20px;text-align:center;color:#2c3e50;">¿Qué deseas hacer?</h2>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:15px;">
+                    <button type="button" onclick="elegirAccion('no')"
+                        style="padding:20px;background:#3498db;color:white;border:none;border-radius:8px;font-size:16px;font-weight:bold;cursor:pointer;transition:all 0.3s;"
+                        onmouseover="this.style.background='#2980b9'" onmouseout="this.style.background='#3498db'">
+                        📄 Generar factura<br>
+                        <small style="font-weight:normal;font-size:13px;">La sesión continúa abierta</small>
+                    </button>
+                    <button type="button" onclick="elegirAccion('si')"
+                        style="padding:20px;background:#27ae60;color:white;border:none;border-radius:8px;font-size:16px;font-weight:bold;cursor:pointer;transition:all 0.3s;"
+                        onmouseover="this.style.background='#1e8449'" onmouseout="this.style.background='#27ae60'">
+                        ✅ Cerrar sesión<br>
+                        <small style="font-weight:normal;font-size:13px;">Genera factura y cierra la mesa</small>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- PASO 2: Formulario (oculto hasta elegir) -->
+        <div id="paso-formulario" style="display:none;">
+
+        <!-- Aviso de acción elegida -->
+        <div id="aviso-accion" style="padding:12px 16px;border-radius:8px;margin-bottom:20px;font-weight:bold;"></div>
+
         <!-- Información de la Sesión -->
         <div class="info-box">
             <div class="info-row">
@@ -341,7 +376,7 @@
                 <span class="value">{{ sesion.pedidos|length }} productos</span>
             </div>
         </div>
-        
+
         <!-- Detalle de Pedidos -->
         <h2>📋 Detalle de Pedidos</h2>
         <table class="pedidos-table">
@@ -364,7 +399,7 @@
                 {% endfor %}
             </tbody>
         </table>
-        
+
         <!-- Totales -->
         <div class="totales">
             <div class="total-row">
@@ -380,14 +415,15 @@
                 <span id="total-final">${{ '{:,.0f}'.format(subtotal) }}</span>
             </div>
         </div>
-        
+
         <!-- Formulario de Facturación -->
         <form method="POST" id="form-factura">
-            
+            <input type="hidden" name="cerrar_sesion" id="cerrar_sesion" value="si">
+
             <!-- Método de Pago -->
             <div class="form-section">
                 <h2>💰 Método de Pago</h2>
-                
+
                 <div class="payment-methods">
                     <label class="payment-option">
                         <input type="radio" name="metodo_pago" value="efectivo" checked onchange="toggleDesglose()">
@@ -406,7 +442,7 @@
                         🔀 Mixto
                     </label>
                 </div>
-                
+
                 <!-- Desglose para pago mixto -->
                 <div class="desglose-mixto" id="desglose-mixto">
                     <h3 style="margin-bottom: 10px;">📊 Desglose de Pago</h3>
@@ -447,7 +483,7 @@
                         <span id="cambio-valor">—</span>
                     </div>
                 </div>
-                
+
                 <div class="form-group">
                     <label>💵 Propina (Opcional)</label>
                     <input type="number" name="propina" id="propina" step="0.01" min="0" value="0" oninput="calcularTotal()" placeholder="0.00">
@@ -456,11 +492,11 @@
                     </div>
                 </div>
             </div>
-            
-            <!-- Estado de Pago (NUEVO) -->
+
+            <!-- Estado de Pago -->
             <div class="form-section">
                 <h2>💳 Estado de Pago</h2>
-                
+
                 <div class="form-group">
                     <label>¿El cliente ya pagó? <span class="required">*</span></label>
                     <select name="estado_pago" id="selectEstadoPagoFactura" required>
@@ -472,8 +508,8 @@
                 <div id="campoVencimientoFactura" style="display: none;">
                     <div class="form-group">
                         <label>📅 Fecha de Vencimiento <span class="required">*</span></label>
-                        <input type="date" 
-                               name="fecha_vencimiento" 
+                        <input type="date"
+                               name="fecha_vencimiento"
                                id="inputVencimientoFactura">
                         <div class="info-help">
                             ⏰ Indica cuándo debe pagar el cliente. Aparecerá en "Cuentas por Cobrar"
@@ -487,46 +523,76 @@
                     • <strong>Crédito:</strong> El cliente pagará después (se registra en Cuentas por Cobrar)
                 </div>
             </div>
-            
+
             <!-- Datos del Cliente -->
             <div class="form-section">
                 <h2>👤 Datos del Cliente (Opcional)</h2>
-                
+
                 <div class="form-group">
                     <label>Nombre del Cliente</label>
                     <input type="text" name="cliente_nombre" placeholder="Juan Pérez" maxlength="200">
                 </div>
-                
+
                 <div class="form-group">
                     <label>Documento (NIT/CC)</label>
                     <input type="text" name="cliente_documento" placeholder="123456789" maxlength="50">
                 </div>
-                
+
                 <div class="info-help">
                     💡 Estos datos son opcionales, pero recomendados si vas a dar crédito al cliente
                 </div>
             </div>
-            
+
             <!-- Notas Adicionales -->
             <div class="form-section">
                 <h2>📝 Notas Adicionales</h2>
-                
+
                 <div class="form-group">
                     <label>Observaciones</label>
                     <textarea name="notas" rows="3" placeholder="Información adicional sobre la factura..."></textarea>
                 </div>
             </div>
-            
+
             <!-- Botones de Acción -->
             <div class="actions">
-                <button type="submit" class="btn btn-success">✅ Generar Factura</button>
+                <button type="submit" class="btn btn-success" id="btn-generar">✅ Generar Factura</button>
+                <button type="button" onclick="volverEleccion()" class="btn btn-secondary">← Volver</button>
                 <a href="{{ url_for('ver_mesa', mesa_id=sesion.mesa_id) }}" class="btn btn-secondary">❌ Cancelar</a>
             </div>
         </form>
+
+        </div><!-- /paso-formulario -->
     </div>
     
     <script>
         const subtotalBase = {{ subtotal }};
+
+        function elegirAccion(cerrar) {
+            document.getElementById('cerrar_sesion').value = cerrar;
+            document.getElementById('paso-eleccion').style.display = 'none';
+            document.getElementById('paso-formulario').style.display = 'block';
+
+            const aviso = document.getElementById('aviso-accion');
+            const btnGenerar = document.getElementById('btn-generar');
+            if (cerrar === 'si') {
+                aviso.style.cssText = 'padding:12px 16px;border-radius:8px;margin-bottom:20px;font-weight:bold;background:#d4edda;border:1px solid #27ae60;color:#155724;';
+                aviso.textContent = '✅ Modo: Cerrar sesión — La factura se generará y la mesa quedará libre.';
+                btnGenerar.textContent = '✅ Generar Factura y Cerrar Sesión';
+                btnGenerar.style.background = '#27ae60';
+            } else {
+                aviso.style.cssText = 'padding:12px 16px;border-radius:8px;margin-bottom:20px;font-weight:bold;background:#cce5ff;border:1px solid #3498db;color:#004085;';
+                aviso.textContent = '📄 Modo: Continuar sesión — La factura se genera pero la mesa sigue abierta.';
+                btnGenerar.textContent = '📄 Generar Factura y Continuar';
+                btnGenerar.style.background = '#3498db';
+            }
+            calcularTotal();
+            toggleDesglose();
+        }
+
+        function volverEleccion() {
+            document.getElementById('paso-formulario').style.display = 'none';
+            document.getElementById('paso-eleccion').style.display = 'block';
+        }
 
         function totalActual() {
             const propina = parseFloat(document.getElementById('propina').value) || 0;
@@ -669,16 +735,14 @@
             }
             
             // Confirmar antes de generar
-            const confirmar = confirm('¿Confirmar la generación de esta factura?');
-            if (!confirmar) {
+            const cerrar = document.getElementById('cerrar_sesion').value;
+            const msg = cerrar === 'si'
+                ? '¿Confirmar la generación de la factura y el cierre de la sesión?'
+                : '¿Confirmar la generación de la factura? La sesión continuará abierta.';
+            if (!confirm(msg)) {
                 e.preventDefault();
                 return false;
             }
-        });
-        
-        document.addEventListener('DOMContentLoaded', function() {
-            calcularTotal();
-            toggleDesglose();
         });
     </script>
 </body>
